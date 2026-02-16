@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">DevUpdater</string>
+    <string name="pick_apk">Pick APK</string>
+    <string name="recent_apks">Recent APKs</string>
+    <string name="install">Install</string>
+    <string name="update">Update</string>
+    <string name="reinstall">Reinstall</string>
+    <string name="update_available">Update Available</string>
+    <string name="no_recent_apks">No recent APKs</string>
+    <string name="tap_to_add">Tap the + button to select an APK file</string>
+    <string name="version">Version %1$s (%2$d)</string>
+    <string name="modified_date">Last modified: %1$s</string>
+    <string name="refresh_apks">Refresh APK info</string>
+    <string name="about">About</string>
+    <string name="version_details">Version %1$s (%2$d)</string>
+    <string name="close">Close</string>
+    <string name="install_permission_required">Install permission required</string>
+    <string name="storage_permission_required">Storage permission required</string>
+    <string name="error_reading_apk">Error reading APK file</string>
+    <string name="error_installing_apk">Error installing APK</string>
+</resources>
