@@ -1,9 +1,9 @@
-package com.devupdater.utils
+package com.androidaptinstaller.utils
 
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Environment
-import com.devupdater.model.ApkInfo
+import com.androidaptinstaller.model.ApkInfo
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import java.io.File

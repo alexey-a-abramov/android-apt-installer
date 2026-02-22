@@ -1,4 +1,4 @@
-package com.devupdater.ui.screens
+package com.androidaptinstaller.ui.screens
 
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -29,15 +29,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.devupdater.BuildConfig
-import com.devupdater.R
-import com.devupdater.model.ApkInfo
-import com.devupdater.ui.components.ApkListItem
-import com.devupdater.ui.components.BrowserMode
-import com.devupdater.ui.components.DEFAULT_BROWSE_ROOT
-import com.devupdater.ui.components.FileBrowserDialog
-import com.devupdater.viewmodel.ApkItemState
-import com.devupdater.viewmodel.ApkViewModel
+import com.androidaptinstaller.BuildConfig
+import com.androidaptinstaller.R
+import com.androidaptinstaller.model.ApkInfo
+import com.androidaptinstaller.ui.components.ApkListItem
+import com.androidaptinstaller.ui.components.BrowserMode
+import com.androidaptinstaller.ui.components.DEFAULT_BROWSE_ROOT
+import com.androidaptinstaller.ui.components.FileBrowserDialog
+import com.androidaptinstaller.viewmodel.ApkItemState
+import com.androidaptinstaller.viewmodel.ApkViewModel
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable

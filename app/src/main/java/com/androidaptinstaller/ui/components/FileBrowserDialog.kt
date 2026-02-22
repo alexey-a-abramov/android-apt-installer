@@ -1,4 +1,4 @@
-package com.devupdater.ui.components
+package com.androidaptinstaller.ui.components
 
 import android.os.Environment
 import androidx.compose.foundation.clickable

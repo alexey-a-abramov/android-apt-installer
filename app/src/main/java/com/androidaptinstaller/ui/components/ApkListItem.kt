@@ -1,4 +1,4 @@
-package com.devupdater.ui.components
+package com.androidaptinstaller.ui.components
 
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
@@ -26,13 +26,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
-import com.devupdater.R
-import com.devupdater.model.UpdateStatus
-import com.devupdater.ui.theme.UpdateGreen
-import com.devupdater.ui.theme.UpdateGreenContainer
-import com.devupdater.ui.theme.UpdateGreenContainerDark
-import com.devupdater.ui.theme.UpdateGreenDark
-import com.devupdater.viewmodel.ApkItemState
+import com.androidaptinstaller.R
+import com.androidaptinstaller.model.UpdateStatus
+import com.androidaptinstaller.ui.theme.UpdateGreen
+import com.androidaptinstaller.ui.theme.UpdateGreenContainer
+import com.androidaptinstaller.ui.theme.UpdateGreenContainerDark
+import com.androidaptinstaller.ui.theme.UpdateGreenDark
+import com.androidaptinstaller.viewmodel.ApkItemState
 import java.text.DateFormat
 import java.util.Date
 

@@ -1,4 +1,4 @@
-package com.devupdater.utils
+package com.androidaptinstaller.utils
 
 import android.content.Context
 import android.content.Intent
@@ -7,8 +7,8 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import androidx.core.content.FileProvider
-import com.devupdater.model.ApkInfo
-import com.devupdater.model.UpdateStatus
+import com.androidaptinstaller.model.ApkInfo
+import com.androidaptinstaller.model.UpdateStatus
 import java.io.File
 
 class ApkManager(private val context: Context) {

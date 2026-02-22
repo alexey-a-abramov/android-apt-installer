@@ -1,4 +1,4 @@
-package com.devupdater
+package com.androidaptinstaller
 
 import android.Manifest
 import android.content.Intent
@@ -18,9 +18,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
-import com.devupdater.ui.screens.MainScreen
-import com.devupdater.ui.theme.DevUpdaterTheme
-import com.devupdater.viewmodel.ApkViewModel
+import com.androidaptinstaller.ui.screens.MainScreen
+import com.androidaptinstaller.ui.theme.DevUpdaterTheme
+import com.androidaptinstaller.viewmodel.ApkViewModel
 
 class MainActivity : ComponentActivity() {
     private val viewModel: ApkViewModel by viewModels()

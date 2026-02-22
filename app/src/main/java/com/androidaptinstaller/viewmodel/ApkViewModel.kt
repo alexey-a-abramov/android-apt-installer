@@ -1,14 +1,14 @@
-package com.devupdater.viewmodel
+package com.androidaptinstaller.viewmodel
 
 import android.app.Application
 import android.net.Uri
 import android.os.Environment
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.devupdater.model.ApkInfo
-import com.devupdater.model.UpdateStatus
-import com.devupdater.utils.ApkManager
-import com.devupdater.utils.PreferencesManager
+import com.androidaptinstaller.model.ApkInfo
+import com.androidaptinstaller.model.UpdateStatus
+import com.androidaptinstaller.utils.ApkManager
+import com.androidaptinstaller.utils.PreferencesManager
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow

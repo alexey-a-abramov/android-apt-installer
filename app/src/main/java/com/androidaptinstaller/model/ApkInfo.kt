@@ -1,4 +1,4 @@
-package com.devupdater.model
+package com.androidaptinstaller.model
 
 data class ApkInfo(
     val packageName: String,

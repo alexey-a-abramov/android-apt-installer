@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">DevUpdater</string>
+    <string name="app_name">Android APT Installer</string>
     <string name="pick_apk">Pick APK</string>
     <string name="recent_apks">Recent APKs</string>
     <string name="install">Install</string>

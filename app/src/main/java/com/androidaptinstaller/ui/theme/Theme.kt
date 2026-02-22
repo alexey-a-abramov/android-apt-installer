@@ -1,4 +1,4 @@
-package com.devupdater.ui.theme
+package com.androidaptinstaller.ui.theme
 
 import android.app.Activity
 import androidx.compose.foundation.isSystemInDarkTheme
