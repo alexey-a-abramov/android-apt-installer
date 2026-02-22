@@ -13,13 +13,20 @@ import java.io.File
 
 class ApkManager(private val context: Context) {
     private val packageManager: PackageManager = context.packageManager
+    data class InstalledAppDetails(
+        val versionName: String?,
+        val versionCode: Long,
+        val firstInstallTime: Long,
+        val lastUpdateTime: Long
+    )
 
     fun parseApk(uri: Uri): ApkInfo? {
+        val originalSharedPath = uri.toString()
         val filePath = getRealPathFromUri(uri) ?: return null
-        return parseApkFile(filePath)
+        return parseApkFile(filePath, originalSharedPath = originalSharedPath)
     }
 
-    fun parseApkFile(filePath: String, timestamp: Long = System.currentTimeMillis()): ApkInfo? {
+    fun parseApkFile(filePath: String, timestamp: Long = System.currentTimeMillis(), originalSharedPath: String? = null): ApkInfo? {
         return try {
             val file = File(filePath)
             val packageInfo = packageManager.getPackageArchiveInfo(
@@ -47,7 +54,8 @@ class ApkManager(private val context: Context) {
                 filePath = filePath,
                 timestamp = timestamp,
                 modifiedTimestamp = file.lastModified(),
-                iconUri = null
+                iconUri = null,
+                originalSharedPath = originalSharedPath
             )
         } catch (e: Exception) {
             e.printStackTrace()
@@ -56,22 +64,15 @@ class ApkManager(private val context: Context) {
     }
 
     fun checkUpdateStatus(apkInfo: ApkInfo): UpdateStatus {
-        return try {
-            val installedInfo = packageManager.getPackageInfo(apkInfo.packageName, 0)
-            val installedVersionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                installedInfo.longVersionCode
-            } else {
-                @Suppress("DEPRECATION")
-                installedInfo.versionCode.toLong()
+        val installed = getInstalledAppDetails(apkInfo.packageName) ?: return UpdateStatus.NOT_INSTALLED
+        return when {
+            apkInfo.versionCode > installed.versionCode -> UpdateStatus.UPDATE_AVAILABLE
+            apkInfo.versionCode < installed.versionCode -> UpdateStatus.DOWNGRADE
+            else -> {
+                val apkModified = if (apkInfo.modifiedTimestamp > 0L) apkInfo.modifiedTimestamp else apkInfo.timestamp
+                val installedDate = maxOf(installed.lastUpdateTime, installed.firstInstallTime)
+                if (apkModified > installedDate) UpdateStatus.UPDATE_AVAILABLE else UpdateStatus.INSTALLED
             }
-
-            when {
-                apkInfo.versionCode > installedVersionCode -> UpdateStatus.UPDATE_AVAILABLE
-                apkInfo.versionCode == installedVersionCode -> UpdateStatus.INSTALLED
-                else -> UpdateStatus.DOWNGRADE
-            }
-        } catch (e: PackageManager.NameNotFoundException) {
-            UpdateStatus.NOT_INSTALLED
         }
     }
 
@@ -103,6 +104,17 @@ class ApkManager(private val context: Context) {
         }
     }
 
+    fun openInstalledApp(packageName: String): Boolean {
+        return try {
+            val intent = packageManager.getLaunchIntentForPackage(packageName) ?: return false
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
+
     private fun getRealPathFromUri(uri: Uri): String? {
         return when {
             uri.scheme == "file" -> uri.path
@@ -126,10 +138,63 @@ class ApkManager(private val context: Context) {
         }
     }
 
+    fun isOriginalPathAccessible(apkInfo: ApkInfo): Boolean {
+        val original = apkInfo.originalSharedPath ?: return false
+        return try {
+            val uri = Uri.parse(original)
+            when {
+                uri.scheme == "content" -> context.contentResolver.openInputStream(uri)?.use { true } ?: false
+                uri.scheme == "file" -> File(uri.path ?: return false).exists()
+                else -> File(original).exists()
+            }
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    fun resolveFilePathFromOriginal(apkInfo: ApkInfo): String? {
+        val original = apkInfo.originalSharedPath ?: return null
+        return try {
+            val uri = Uri.parse(original)
+            when {
+                uri.scheme == "file" -> uri.path?.takeIf { File(it).exists() }
+                uri.scheme == "content" -> null // can't resolve without fresh copy
+                else -> original.takeIf { File(it).exists() }
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     fun getInstalledVersion(packageName: String): String? {
         return try {
             val packageInfo = packageManager.getPackageInfo(packageName, 0)
             packageInfo.versionName
+        } catch (e: PackageManager.NameNotFoundException) {
+            null
+        }
+    }
+
+    /** Returns (versionName, versionCode) for the currently installed app, or (null, null). */
+    fun getInstalledPackageVersion(packageName: String): Pair<String?, Long?> {
+        val details = getInstalledAppDetails(packageName) ?: return Pair(null, null)
+        return Pair(details.versionName, details.versionCode)
+    }
+
+    fun getInstalledAppDetails(packageName: String): InstalledAppDetails? {
+        return try {
+            val info = packageManager.getPackageInfo(packageName, 0)
+            InstalledAppDetails(
+                versionName = info.versionName,
+                versionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    info.longVersionCode
+                } else {
+                    @Suppress("DEPRECATION")
+                    info.versionCode.toLong()
+                },
+                firstInstallTime = info.firstInstallTime,
+                lastUpdateTime = info.lastUpdateTime
+            )
         } catch (e: PackageManager.NameNotFoundException) {
             null
         }

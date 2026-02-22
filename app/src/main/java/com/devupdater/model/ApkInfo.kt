@@ -8,7 +8,12 @@ data class ApkInfo(
     val filePath: String,
     val timestamp: Long,
     val modifiedTimestamp: Long = timestamp,
-    val iconUri: String? = null
+    val iconUri: String? = null,
+    val originalSharedPath: String? = null,
+    val lastInstalledTimestamp: Long? = null,
+    val lastInstalledVersionName: String? = null,
+    val lastInstalledVersionCode: Long? = null,
+    val isIgnored: Boolean = false
 )
 
 enum class UpdateStatus {

@@ -1,9 +1,13 @@
 package com.devupdater
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -56,20 +60,35 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        // Refresh update status when returning to the app
-        viewModel.refreshUpdateStatus()
+        viewModel.refreshApkInfo()
     }
 
     private fun checkAndRequestPermissions() {
-        // For Android 13+, we don't need READ_EXTERNAL_STORAGE for document picker
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            // Android 11+: request MANAGE_EXTERNAL_STORAGE for full filesystem access
+            if (!Environment.isExternalStorageManager()) {
+                Toast.makeText(
+                    this,
+                    "All-files access required to browse and scan APKs",
+                    Toast.LENGTH_LONG
+                ).show()
+                try {
+                    startActivity(
+                        Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
+                            data = Uri.parse("package:$packageName")
+                        }
+                    )
+                } catch (e: Exception) {
+                    startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                }
+            }
+        } else {
+            // Android 10 and below: request READ_EXTERNAL_STORAGE
             when {
                 ContextCompat.checkSelfPermission(
                     this,
                     Manifest.permission.READ_EXTERNAL_STORAGE
-                ) == PackageManager.PERMISSION_GRANTED -> {
-                    // Permission already granted
-                }
+                ) == PackageManager.PERMISSION_GRANTED -> { /* already granted */ }
                 shouldShowRequestPermissionRationale(Manifest.permission.READ_EXTERNAL_STORAGE) -> {
                     Toast.makeText(
                         this,
