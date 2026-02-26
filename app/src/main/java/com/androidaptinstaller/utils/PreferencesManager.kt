@@ -22,7 +22,8 @@ class PreferencesManager(context: Context) {
 
     fun saveRecentApks(apks: List<ApkInfo>) {
         val json = gson.toJson(apks.take(MAX_RECENT_APKS))
-        prefs.edit().putString(KEY_RECENT_APKS, json).apply()
+        // Use commit() for immediate synchronous write instead of apply()
+        prefs.edit().putString(KEY_RECENT_APKS, json).commit()
         saveBackupToExternalStorage(json)
     }
 

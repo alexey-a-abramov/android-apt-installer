@@ -262,14 +262,14 @@ fun MainScreen(
                                             .fillMaxSize()
                                             .padding(horizontal = 12.dp, vertical = 3.dp)
                                             .background(
-                                                color = Color(0xFFB71C1C),
+                                                color = Color(0xFFFF6F00),
                                                 shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
                                             ),
                                         contentAlignment = Alignment.CenterEnd
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Default.Delete,
-                                            contentDescription = "Delete",
+                                            imageVector = Icons.Default.VisibilityOff,
+                                            contentDescription = "Ignore",
                                             tint = Color.White,
                                             modifier = Modifier.padding(end = 20.dp)
                                         )
@@ -314,25 +314,68 @@ fun MainScreen(
 
     // ── About dialog ──────────────────────────────────────────────────────
     if (showAboutDialog) {
-        AlertDialog(
-            onDismissRequest = { showAboutDialog = false },
-            title = { Text(text = stringResource(R.string.about)) },
-            text = {
-                Text(
-                    text = stringResource(
-                        R.string.version_details,
-                        BuildConfig.VERSION_NAME,
-                        BuildConfig.VERSION_CODE
-                    )
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { showAboutDialog = false }) {
-                    Text(text = stringResource(R.string.close))
-                }
-            }
-        )
+        AboutDialog(onDismiss = { showAboutDialog = false })
     }
+}
+
+@Composable
+private fun AboutDialog(onDismiss: () -> Unit) {
+    val buildDate = remember {
+        val dateFormat = java.text.SimpleDateFormat("yyyy MMM dd - HH:mm:ss", java.util.Locale.getDefault())
+        dateFormat.format(java.util.Date(BuildConfig.BUILD_TIME))
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = stringResource(R.string.app_name),
+                style = MaterialTheme.typography.headlineSmall
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "Android APT Installer helps you manage and install APK files on your device.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                HorizontalDivider()
+                Text(
+                    text = "What it does:",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = "• Track APK files across all storage volumes\n" +
+                           "• Detect when apps have updates available\n" +
+                           "• Install APKs with a single tap\n" +
+                           "• Launch installed apps directly\n" +
+                           "• Remember installation history\n" +
+                           "• Scan entire device for APK files",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                HorizontalDivider()
+                Text(
+                    text = "Version: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "Built: $buildDate",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.close))
+            }
+        }
+    )
 }
 
 @Composable

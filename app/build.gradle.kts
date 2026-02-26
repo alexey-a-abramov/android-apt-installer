@@ -35,6 +35,9 @@ android {
         versionCode = buildVersionCode
         versionName = "1.1"
 
+        // Add build timestamp to BuildConfig
+        buildConfigField("long", "BUILD_TIME", "${System.currentTimeMillis()}L")
+
         vectorDrawables {
             useSupportLibrary = true
         }

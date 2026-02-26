@@ -29,21 +29,25 @@ val OnTertiaryLight = Color(0xFFFFFFFF)
 val OnTertiaryDark = Color(0xFF00363D)
 
 // Update badge — light mode: dark green text on light green bg
-val UpdateGreen = Color(0xFF1B5E20)
-val UpdateGreenContainer = Color(0xFFC8E6C9)
+val UpdateGreen = Color(0xFF0D5016)
+val UpdateGreenContainer = Color(0xFFB8F3BD)
 
-// Update badge — dark mode: light green text on dark green bg
-val UpdateGreenDark = Color(0xFFA5D6A7)
-val UpdateGreenContainerDark = Color(0xFF1B5E20)
+// Update badge — dark mode: bright neon green text on dark green bg
+val UpdateGreenDark = Color(0xFF39FF14)
+val UpdateGreenContainerDark = Color(0xFF0D3310)
+
+// Neon green for update highlighting
+val NeonGreenLight = Color(0xFF00C853)
+val NeonGreenDark = Color(0xFF39FF14)
 
 // Backgrounds
-val BackgroundLight = Color(0xFFFFFBFE)
-val BackgroundDark = Color(0xFF1C1B1F)
+val BackgroundLight = Color(0xFFFFFFFF)
+val BackgroundDark = Color(0xFF0D0D0D)
 
 // Surfaces
-val SurfaceLight = Color(0xFFFFFBFE)
-val SurfaceDark = Color(0xFF1C1B1F)
+val SurfaceLight = Color(0xFFFAFAFA)
+val SurfaceDark = Color(0xFF1A1A1A)
 
 // Text on background/surface
-val OnBackgroundLight = Color(0xFF1C1B1F)
-val OnBackgroundDark = Color(0xFFE6E1E5)
+val OnBackgroundLight = Color(0xFF000000)
+val OnBackgroundDark = Color(0xFFFFFFFF)

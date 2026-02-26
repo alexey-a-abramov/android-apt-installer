@@ -106,11 +106,18 @@ class ApkManager(private val context: Context) {
 
     fun openInstalledApp(packageName: String): Boolean {
         return try {
-            val intent = packageManager.getLaunchIntentForPackage(packageName) ?: return false
+            val intent = packageManager.getLaunchIntentForPackage(packageName)
+            if (intent == null) {
+                android.util.Log.e("ApkManager", "No launch intent for package: $packageName")
+                return false
+            }
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
             context.startActivity(intent)
             true
         } catch (e: Exception) {
+            android.util.Log.e("ApkManager", "Failed to launch app: $packageName", e)
+            e.printStackTrace()
             false
         }
     }

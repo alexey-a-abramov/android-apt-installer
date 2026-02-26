@@ -2,7 +2,9 @@ package com.androidaptinstaller.viewmodel
 
 import android.app.Application
 import android.net.Uri
+import android.os.Build
 import android.os.Environment
+import android.os.storage.StorageManager
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.androidaptinstaller.model.ApkInfo
@@ -96,6 +98,12 @@ class ApkViewModel(application: Application) : AndroidViewModel(application) {
                             else -> resolvedInfo.timestamp
                         }
                     )
+
+                    // Save updated timestamp back to preferences if it changed
+                    if (normalizedInfo.modifiedTimestamp != resolvedInfo.modifiedTimestamp) {
+                        preferencesManager.updateApk(normalizedInfo)
+                    }
+
                     val installed = apkManager.getInstalledAppDetails(normalizedInfo.packageName)
                     val status = apkManager.checkUpdateStatus(normalizedInfo)
                     val state = ApkItemState(
@@ -164,13 +172,16 @@ class ApkViewModel(application: Application) : AndroidViewModel(application) {
     fun installApk(apkInfo: ApkInfo) {
         try {
             apkManager.installApk(apkInfo)
-            viewModelScope.launch {
-                val updatedInfo = apkInfo.copy(
+            // Save install timestamp immediately (synchronously)
+            val updatedInfo = apkInfo.copy(
                 lastInstalledTimestamp = System.currentTimeMillis(),
                 lastInstalledVersionName = apkInfo.versionName,
                 lastInstalledVersionCode = apkInfo.versionCode
             )
-                preferencesManager.updateApk(updatedInfo)
+            preferencesManager.updateApk(updatedInfo)
+
+            // Update UI state
+            viewModelScope.launch {
                 _recentApks.value = _recentApks.value.map { item ->
                     if (item.apkInfo.packageName == apkInfo.packageName &&
                         item.apkInfo.filePath == apkInfo.filePath
@@ -194,26 +205,35 @@ class ApkViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun removeApk(apkInfo: ApkInfo) {
+        // Save ignored status immediately (synchronously)
+        val ignored = apkInfo.copy(isIgnored = true)
+        preferencesManager.updateApk(ignored)
+
+        // Reload UI
         viewModelScope.launch {
-            val ignored = apkInfo.copy(isIgnored = true)
-            preferencesManager.updateApk(ignored)
             loadRecentApks()
         }
     }
 
     /** Moves an ignored APK back to the active list (re-checked on next load). */
     fun stopIgnoring(apkInfo: ApkInfo) {
+        // Save un-ignored status immediately (synchronously)
+        val updated = apkInfo.copy(isIgnored = false)
+        preferencesManager.updateApk(updated)
+
+        // Reload UI
         viewModelScope.launch {
-            val updated = apkInfo.copy(isIgnored = false)
-            preferencesManager.updateApk(updated)
             loadRecentApks()
         }
     }
 
     /** Permanently removes an ignored APK from all tracking. */
     fun deleteIgnored(apkInfo: ApkInfo) {
+        // Delete immediately (synchronously)
+        preferencesManager.removeApk(apkInfo)
+
+        // Update UI
         viewModelScope.launch {
-            preferencesManager.removeApk(apkInfo)
             _ignoredApks.value = _ignoredApks.value.filter {
                 !(it.apkInfo.packageName == apkInfo.packageName &&
                         it.apkInfo.filePath == apkInfo.filePath)
@@ -261,22 +281,68 @@ class ApkViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** Recursively scans Termux root + shared storage for all APK files. */
+    /** Recursively scans ALL available storage including Termux root, internal storage, and external SD cards for all APK files. */
     fun scanSharedStorage() {
         viewModelScope.launch {
             _isLoading.value = true
             _errorMessage.value = null
             try {
-                val sharedRoot = Environment.getExternalStorageDirectory()
+                val scanRoots = mutableListOf<File>()
+
+                // Add Termux home if it exists
                 val termuxRoot = File("/data/data/com.termux/files/home")
-                val scanRoots = listOf(termuxRoot, sharedRoot)
-                    .distinctBy { it.absolutePath }
-                    .filter { it.exists() && it.isDirectory }
+                if (termuxRoot.exists() && termuxRoot.isDirectory) {
+                    scanRoots.add(termuxRoot)
+                }
+
+                // Get all storage volumes using StorageManager
+                val storageManager = getApplication<Application>().getSystemService(android.content.Context.STORAGE_SERVICE) as StorageManager
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                    storageManager.storageVolumes.forEach { volume ->
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                            volume.directory?.let { dir ->
+                                if (dir.exists() && dir.isDirectory && dir.canRead()) {
+                                    scanRoots.add(dir)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Fallback: Add common storage paths
+                listOf(
+                    Environment.getExternalStorageDirectory(),
+                    File("/storage/emulated/0"),
+                    File("/sdcard")
+                ).forEach { dir ->
+                    if (dir.exists() && dir.isDirectory && dir.canRead()) {
+                        scanRoots.add(dir)
+                    }
+                }
+
+                // Also scan /storage directory for external SD cards
+                val storageDir = File("/storage")
+                if (storageDir.exists() && storageDir.isDirectory) {
+                    storageDir.listFiles()?.forEach { dir ->
+                        if (dir.isDirectory &&
+                            dir.canRead() &&
+                            !dir.name.equals("emulated", ignoreCase = true) &&
+                            !dir.name.equals("self", ignoreCase = true)) {
+                            scanRoots.add(dir)
+                        }
+                    }
+                }
+
+                // Remove duplicates by canonical path
+                val uniqueRoots = scanRoots.distinctBy { root ->
+                    runCatching { root.canonicalPath }.getOrElse { root.absolutePath }
+                }.filter { it.exists() && it.isDirectory }
+
                 val ignoredEntries = preferencesManager.getRecentApks().filter { it.isIgnored }
 
                 val apkFiles = withContext(Dispatchers.IO) {
                     val collected = mutableListOf<File>()
-                    scanRoots.forEach { root ->
+                    uniqueRoots.forEach { root ->
                         collect(root, collected, depth = 0)
                     }
                     collected
@@ -320,12 +386,17 @@ class ApkViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun collect(dir: File, result: MutableList<File>, depth: Int) {
-        if (depth > 6) return
+        // No depth limit - scan everything recursively
         val children = dir.listFiles() ?: return
         for (child in children) {
-            when {
-                child.isDirectory -> collect(child, result, depth + 1)
-                child.name.endsWith(".apk", ignoreCase = true) -> result.add(child)
+            try {
+                when {
+                    child.isDirectory && child.canRead() -> collect(child, result, depth + 1)
+                    child.name.endsWith(".apk", ignoreCase = true) && child.canRead() -> result.add(child)
+                }
+            } catch (e: SecurityException) {
+                // Skip directories/files we can't access
+                continue
             }
         }
     }
