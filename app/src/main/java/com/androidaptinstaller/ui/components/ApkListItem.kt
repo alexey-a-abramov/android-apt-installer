@@ -2,16 +2,23 @@ package com.androidaptinstaller.ui.components
 
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.ArrowDropUp
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Launch
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Update
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -37,14 +44,19 @@ import com.androidaptinstaller.ui.theme.UpdateGreenContainerDark
 import com.androidaptinstaller.ui.theme.UpdateGreenDark
 import com.androidaptinstaller.viewmodel.ApkItemState
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ApkListItem(
     apkItemState: ApkItemState,
     onInstallClick: () -> Unit,
     onOpenClick: () -> Unit,
+    onAutoUpdateChange: (Boolean) -> Unit,
+    onIgnore: () -> Unit = {},
+    onDelete: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -54,11 +66,39 @@ fun ApkListItem(
     val neonGreen = if (darkTheme) NeonGreenDark else NeonGreenLight
     var expanded by remember { mutableStateOf(false) }
     var showOpenDialog by remember { mutableStateOf(false) }
-    val dateFormat = remember { SimpleDateFormat("yyyy MMM dd - HH:mm", Locale.getDefault()) }
-    val modifiedDate = remember(apkItemState.apkInfo.modifiedTimestamp) {
+    var showContextMenu by remember { mutableStateOf(false) }
+    var showDeleteConfirmation by remember { mutableStateOf(false) }
+
+    // Check if both dates are today (file modified + preferred "updated" timestamp)
+    val updatedTimestampForDisplay = remember(
+        apkItemState.installedLastUpdateTime,
+        apkItemState.apkInfo.lastInstalledTimestamp
+    ) {
+        apkItemState.installedLastUpdateTime ?: apkItemState.apkInfo.lastInstalledTimestamp
+    }
+    val bothDatesAreToday = remember(apkItemState.apkInfo.modifiedTimestamp, updatedTimestampForDisplay) {
+        val today = Calendar.getInstance()
+        val modifiedCal = Calendar.getInstance().apply { timeInMillis = apkItemState.apkInfo.modifiedTimestamp }
+        val modifiedIsToday = today.get(Calendar.YEAR) == modifiedCal.get(Calendar.YEAR) &&
+                today.get(Calendar.DAY_OF_YEAR) == modifiedCal.get(Calendar.DAY_OF_YEAR)
+
+        if (updatedTimestampForDisplay != null) {
+            val installedCal = Calendar.getInstance().apply { timeInMillis = updatedTimestampForDisplay }
+            val installedIsToday = today.get(Calendar.YEAR) == installedCal.get(Calendar.YEAR) &&
+                    today.get(Calendar.DAY_OF_YEAR) == installedCal.get(Calendar.DAY_OF_YEAR)
+            modifiedIsToday && installedIsToday
+        } else {
+            false
+        }
+    }
+
+    val dateFormat = remember(bothDatesAreToday) {
+        SimpleDateFormat(if (bothDatesAreToday) "HH:mm" else "yyyy MMM dd - HH:mm", Locale.getDefault())
+    }
+    val modifiedDate = remember(apkItemState.apkInfo.modifiedTimestamp, bothDatesAreToday) {
         dateFormat.format(Date(apkItemState.apkInfo.modifiedTimestamp))
     }
-    val lastInstalledDate = remember(apkItemState.apkInfo.lastInstalledTimestamp) {
+    val lastInstalledDate = remember(apkItemState.apkInfo.lastInstalledTimestamp, bothDatesAreToday) {
         apkItemState.apkInfo.lastInstalledTimestamp?.let {
             dateFormat.format(Date(it))
         }
@@ -67,6 +107,9 @@ fun ApkListItem(
         apkItemState.installedLastUpdateTime?.let {
             dateFormat.format(Date(it))
         }
+    }
+    val effectiveUpdatedDate = remember(lastInstalledDate, onDeviceUpdatedDate) {
+        onDeviceUpdatedDate ?: lastInstalledDate
     }
     val installedDateMs = remember(
         apkItemState.installedFirstInstallTime,
@@ -164,32 +207,59 @@ fun ApkListItem(
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .clickable(
+                        .combinedClickable(
                             onClick = {
                                 if (canLaunchInstalledApp) {
                                     showOpenDialog = true
                                 }
                             },
-                            enabled = canLaunchInstalledApp
+                            onLongClick = {
+                                showContextMenu = true
+                            },
+                            enabled = true
                         )
                 ) {
-                    Text(
-                        text = "${apkItemState.apkInfo.appName} ${apkItemState.apkInfo.versionName}",
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        color = if (showNewBadge) neonGreen else MaterialTheme.colorScheme.onSurface
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = apkItemState.apkInfo.appName,
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            color = if (showNewBadge) neonGreen else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "v${apkItemState.apkInfo.versionName}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (apkItemState.apkInfo.isAutoUpdateEnabled) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Surface(
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.auto_update_on),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
                     Spacer(modifier = Modifier.height(2.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Start
+                        horizontalArrangement = Arrangement.Start,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Modified:",
-                            style = MaterialTheme.typography.bodySmall,
+                            text = stringResource(R.string.built_label),
+                            style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.width(70.dp)
+                            modifier = Modifier.width(55.dp)
                         )
                         Text(
                             text = modifiedDate,
@@ -199,19 +269,20 @@ fun ApkListItem(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    if (lastInstalledDate != null) {
+                    if (effectiveUpdatedDate != null) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.Start
+                            horizontalArrangement = Arrangement.Start,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Installed:",
-                                style = MaterialTheme.typography.bodySmall,
+                                text = stringResource(R.string.updated_label),
+                                style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.width(70.dp)
+                                modifier = Modifier.width(55.dp)
                             )
                             Text(
-                                text = lastInstalledDate,
+                                text = effectiveUpdatedDate,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
@@ -285,6 +356,25 @@ fun ApkListItem(
                         modifier = Modifier.padding(bottom = 6.dp),
                         color = MaterialTheme.colorScheme.outlineVariant
                     )
+                    
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = apkItemState.apkInfo.isAutoUpdateEnabled,
+                            onCheckedChange = onAutoUpdateChange,
+                            modifier = Modifier.size(32.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.auto_update),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    
                     DetailRow(
                         label = stringResource(R.string.full_path),
                         value = apkItemState.apkInfo.filePath
@@ -299,16 +389,18 @@ fun ApkListItem(
                     }
                     Spacer(modifier = Modifier.height(3.dp))
                     Text(
-                        text = if (lastInstalledDate != null) {
-                            val vn = apkItemState.apkInfo.lastInstalledVersionName
-                            val vc = apkItemState.apkInfo.lastInstalledVersionCode
-                            if (vn != null && vc != null) {
-                                stringResource(R.string.last_installed_version, lastInstalledDate, vn, vc.toString())
-                            } else {
-                                stringResource(R.string.last_installed, lastInstalledDate)
+                        text = when {
+                            lastInstalledDate != null -> {
+                                val vn = apkItemState.apkInfo.lastInstalledVersionName
+                                val vc = apkItemState.apkInfo.lastInstalledVersionCode
+                                if (vn != null && vc != null) {
+                                    stringResource(R.string.last_installed_version, lastInstalledDate, vn, vc.toString())
+                                } else {
+                                    stringResource(R.string.last_installed, lastInstalledDate)
+                                }
                             }
-                        } else {
-                            stringResource(R.string.never_installed)
+                            onDeviceUpdatedDate != null -> stringResource(R.string.on_device_updated, onDeviceUpdatedDate)
+                            else -> stringResource(R.string.never_installed)
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -361,6 +453,149 @@ fun ApkListItem(
                     Text("Cancel")
                 }
             }
+        )
+    }
+
+    // Context menu
+    if (showContextMenu) {
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { showContextMenu = false }
+        ) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(vertical = 8.dp)
+                ) {
+                    Text(
+                        text = apkItemState.apkInfo.appName,
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                    )
+                    HorizontalDivider()
+
+                    if (canLaunchInstalledApp) {
+                        ContextMenuItem(
+                            icon = Icons.Default.Launch,
+                            text = "Launch application",
+                            onClick = {
+                                showContextMenu = false
+                                onOpenClick()
+                            }
+                        )
+                    }
+
+                    ContextMenuItem(
+                        icon = Icons.Default.Folder,
+                        text = "Copy working folder",
+                        onClick = {
+                            showContextMenu = false
+                            val folder = java.io.File(apkItemState.apkInfo.filePath).parent
+                            val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                            val clip = android.content.ClipData.newPlainText("Folder path", folder)
+                            clipboard.setPrimaryClip(clip)
+                            android.widget.Toast.makeText(context, "Folder path copied", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    )
+
+                    ContextMenuItem(
+                        icon = Icons.Default.ContentCopy,
+                        text = "Copy path to APK",
+                        onClick = {
+                            showContextMenu = false
+                            val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                            val clip = android.content.ClipData.newPlainText("APK path", apkItemState.apkInfo.filePath)
+                            clipboard.setPrimaryClip(clip)
+                            android.widget.Toast.makeText(context, "APK path copied", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    )
+
+                    ContextMenuItem(
+                        icon = Icons.Default.VisibilityOff,
+                        text = "Ignore file",
+                        onClick = {
+                            showContextMenu = false
+                            onIgnore()
+                        }
+                    )
+
+                    ContextMenuItem(
+                        icon = androidx.compose.material.icons.Icons.Default.Delete,
+                        text = "Delete APK file",
+                        onClick = {
+                            showContextMenu = false
+                            showDeleteConfirmation = true
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    // Delete confirmation dialog
+    if (showDeleteConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirmation = false },
+            title = { Text("Delete APK File?") },
+            text = {
+                Column {
+                    Text("This will permanently delete the APK file from your device.")
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = apkItemState.apkInfo.appName,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = apkItemState.apkInfo.filePath,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteConfirmation = false
+                        onDelete()
+                    }
+                ) {
+                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirmation = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun ContextMenuItem(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    text: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            modifier = Modifier.size(24.dp),
+            tint = MaterialTheme.colorScheme.onSurface
+        )
+        Spacer(modifier = Modifier.width(16.dp))
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyLarge
         )
     }
 }

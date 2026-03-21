@@ -28,6 +28,13 @@ android {
     namespace = "com.androidaptinstaller"
     compileSdk = 34
 
+    signingConfigs {
+        getByName("debug") {
+            enableV1Signing = true
+            enableV2Signing = true
+        }
+    }
+
     defaultConfig {
         applicationId = "com.androidaptinstaller"
         minSdk = 26
@@ -44,6 +51,9 @@ android {
     }
 
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("debug")
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(

@@ -88,9 +88,27 @@ class PreferencesManager(context: Context) {
         }
     }
 
+    fun saveLastScanDuration(durationMs: Long) {
+        prefs.edit().putLong(KEY_LAST_SCAN_DURATION, durationMs).apply()
+    }
+
+    fun getLastScanDuration(): Long {
+        return prefs.getLong(KEY_LAST_SCAN_DURATION, 0L)
+    }
+
+    fun saveSortOrder(order: String) {
+        prefs.edit().putString(KEY_SORT_ORDER, order).apply()
+    }
+
+    fun getSortOrder(): String {
+        return prefs.getString(KEY_SORT_ORDER, "RECENT") ?: "RECENT"
+    }
+
     companion object {
         private const val PREFS_NAME = "devupdater_prefs"
         private const val KEY_RECENT_APKS = "recent_apks"
+        private const val KEY_LAST_SCAN_DURATION = "last_scan_duration"
+        private const val KEY_SORT_ORDER = "sort_order"
         private const val MAX_RECENT_APKS = 20
         private const val BACKUP_DIR_NAME = "DevUpdater"
         private const val BACKUP_FILE_NAME = "recent_apks_backup.json"

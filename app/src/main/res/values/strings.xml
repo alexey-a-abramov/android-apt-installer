@@ -36,4 +36,8 @@
     <string name="file_missing">File not found on disk</string>
     <string name="delete">Delete</string>
     <string name="open_app">Open app</string>
+    <string name="built_label">built</string>
+    <string name="updated_label">updated</string>
+    <string name="auto_update">Auto-update</string>
+    <string name="auto_update_on">Auto On</string>
 </resources>

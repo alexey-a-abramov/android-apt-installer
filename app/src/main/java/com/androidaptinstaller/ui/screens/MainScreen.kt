@@ -13,21 +13,30 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Android
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Sort
+import androidx.compose.material.icons.filled.Undo
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshContainer
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.androidaptinstaller.BuildConfig
 import com.androidaptinstaller.R
@@ -47,6 +56,8 @@ fun MainScreen(
 ) {
     val recentApks by viewModel.recentApks.collectAsStateWithLifecycle()
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
+    val scanProgress by viewModel.scanProgress.collectAsStateWithLifecycle()
+    val sortOrder by viewModel.sortOrder.collectAsStateWithLifecycle()
     val errorMessage by viewModel.errorMessage.collectAsStateWithLifecycle()
 
     val ignoredApks by viewModel.ignoredApks.collectAsStateWithLifecycle()
@@ -54,8 +65,18 @@ fun MainScreen(
     var showAboutDialog by remember { mutableStateOf(false) }
     var showFileBrowser by remember { mutableStateOf(false) }
     var showOverflowMenu by remember { mutableStateOf(false) }
+    var showSortMenu by remember { mutableStateOf(false) }
     var showFabMenu by remember { mutableStateOf(false) }
     var showIgnoredDialog by remember { mutableStateOf(false) }
+
+    val pullToRefreshState = rememberPullToRefreshState()
+
+    LaunchedEffect(pullToRefreshState.isRefreshing) {
+        if (pullToRefreshState.isRefreshing) {
+            viewModel.refreshModifiedDates().join()
+            pullToRefreshState.endRefresh()
+        }
+    }
 
     val pickApkLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -81,15 +102,95 @@ fun MainScreen(
                     )
                 },
                 actions = {
-                    // Refresh / re-scan output folder
-                    IconButton(
-                        onClick = { viewModel.refreshApkInfo() },
-                        enabled = !isLoading
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Refresh,
-                            contentDescription = stringResource(R.string.refresh_apks)
+                    // Add APK button with long-press menu
+                    val addInteractionSource = remember { MutableInteractionSource() }
+                    Box {
+                        IconButton(
+                            onClick = {},
+                            interactionSource = addInteractionSource
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Add,
+                                contentDescription = stringResource(R.string.pick_apk)
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .combinedClickable(
+                                    interactionSource = addInteractionSource,
+                                    indication = null,
+                                    onClick = { showFileBrowser = true },
+                                    onLongClick = { showFabMenu = true }
+                                )
                         )
+                        DropdownMenu(
+                            expanded = showFabMenu,
+                            onDismissRequest = { showFabMenu = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("System file picker") },
+                                leadingIcon = { Icon(Icons.Outlined.Description, contentDescription = null) },
+                                onClick = {
+                                    showFabMenu = false
+                                    pickApkLauncher.launch("application/vnd.android.package-archive")
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Browse storage") },
+                                leadingIcon = { Icon(Icons.Default.Folder, contentDescription = null) },
+                                onClick = {
+                                    showFabMenu = false
+                                    showFileBrowser = true
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Scan for APKs") },
+                                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                                onClick = {
+                                    showFabMenu = false
+                                    viewModel.scanSharedStorage()
+                                }
+                            )
+                        }
+                    }
+                    // Sorting options
+                    Box {
+                        IconButton(onClick = { showSortMenu = true }) {
+                            Icon(
+                                imageVector = Icons.Default.Sort,
+                                contentDescription = "Sort order"
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showSortMenu,
+                            onDismissRequest = { showSortMenu = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Recent First") },
+                                onClick = {
+                                    showSortMenu = false
+                                    viewModel.setSortOrder(com.androidaptinstaller.viewmodel.SortOrder.RECENT)
+                                },
+                                trailingIcon = {
+                                    if (sortOrder == com.androidaptinstaller.viewmodel.SortOrder.RECENT) {
+                                        Icon(Icons.Default.Check, contentDescription = null)
+                                    }
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Alphabetical") },
+                                onClick = {
+                                    showSortMenu = false
+                                    viewModel.setSortOrder(com.androidaptinstaller.viewmodel.SortOrder.ALPHABETICAL)
+                                },
+                                trailingIcon = {
+                                    if (sortOrder == com.androidaptinstaller.viewmodel.SortOrder.ALPHABETICAL) {
+                                        Icon(Icons.Default.Check, contentDescription = null)
+                                    }
+                                }
+                            )
+                        }
                     }
                     // Overflow menu
                     Box {
@@ -152,81 +253,34 @@ fun MainScreen(
                 )
             )
         },
-        floatingActionButton = {
-            // The FAB's internal Surface consumes taps before any modifier can see them,
-            // so we place a transparent overlay Box on top that shares the FAB's
-            // interactionSource — the FAB still draws its ripple, but the overlay owns
-            // all gesture handling.
-            Box {
-                val fabInteractionSource = remember { MutableInteractionSource() }
-                FloatingActionButton(
-                    onClick = {},
-                    interactionSource = fabInteractionSource,
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Add,
-                        contentDescription = stringResource(R.string.pick_apk)
-                    )
-                }
-                // Transparent gesture interceptor — tap opens file browser,
-                // long-press opens the selector menu.
-                Box(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .combinedClickable(
-                            interactionSource = fabInteractionSource,
-                            indication = null, // FAB renders ripple via shared source
-                            onClick = { showFileBrowser = true },
-                            onLongClick = { showFabMenu = true }
-                        )
-                )
-                DropdownMenu(
-                    expanded = showFabMenu,
-                    onDismissRequest = { showFabMenu = false }
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("System file picker") },
-                        leadingIcon = { Icon(Icons.Outlined.Description, contentDescription = null) },
-                        onClick = {
-                            showFabMenu = false
-                            pickApkLauncher.launch("application/vnd.android.package-archive")
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Browse storage") },
-                        leadingIcon = { Icon(Icons.Default.Folder, contentDescription = null) },
-                        onClick = {
-                            showFabMenu = false
-                            showFileBrowser = true
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Scan for APKs") },
-                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                        onClick = {
-                            showFabMenu = false
-                            viewModel.scanSharedStorage()
-                        }
-                    )
-                }
-            }
-        },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
     ) { paddingValues ->
-        Box(
+        Column(
             modifier = modifier
                 .fillMaxSize()
                 .padding(paddingValues)
         ) {
-            when {
-                isLoading && recentApks.isEmpty() -> {
-                    CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
-                }
-                recentApks.isEmpty() -> {
-                    EmptyState(modifier = Modifier.align(Alignment.Center))
-                }
+            if (scanProgress != null) {
+                LinearProgressIndicator(
+                    progress = { scanProgress!! },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            } else if (isLoading && recentApks.isEmpty()) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .nestedScroll(pullToRefreshState.nestedScrollConnection)
+            ) {
+                when {
+                    isLoading && recentApks.isEmpty() -> {
+                        // Empty on purpose: LinearProgressIndicator is shown above
+                    }
+                    recentApks.isEmpty() -> {
+                        EmptyState(modifier = Modifier.align(Alignment.Center))
+                    }
                 else -> {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
@@ -279,15 +333,26 @@ fun MainScreen(
                                 ApkListItem(
                                     apkItemState = apkItemState,
                                     onInstallClick = { viewModel.installApk(apkItemState.apkInfo) },
-                                    onOpenClick = { viewModel.openInstalledApp(apkItemState.apkInfo) }
+                                    onOpenClick = { viewModel.openInstalledApp(apkItemState.apkInfo) },
+                                    onAutoUpdateChange = { enabled ->
+                                        viewModel.toggleAutoUpdate(apkItemState.apkInfo, enabled)
+                                    },
+                                    onIgnore = { viewModel.removeApk(apkItemState.apkInfo) },
+                                    onDelete = { viewModel.deleteApkFile(apkItemState.apkInfo) }
                                 )
                             }
                         }
                     }
                 }
             }
+
+            PullToRefreshContainer(
+                state = pullToRefreshState,
+                modifier = Modifier.align(Alignment.TopCenter)
+            )
         }
     }
+}
 
     // ── File browser — pick an APK ─────────────────────────────────────────
     if (showFileBrowser) {
@@ -307,7 +372,8 @@ fun MainScreen(
         IgnoredFilesDialog(
             ignoredApks = ignoredApks,
             onStopIgnoring = { viewModel.stopIgnoring(it) },
-            onDelete = { viewModel.deleteIgnored(it) },
+            onDeleteFromTracking = { viewModel.deleteIgnored(it) },
+            onDeleteFile = { viewModel.deleteApkFile(it) },
             onDismiss = { showIgnoredDialog = false }
         )
     }
@@ -378,68 +444,187 @@ private fun AboutDialog(onDismiss: () -> Unit) {
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun IgnoredFilesDialog(
     ignoredApks: List<ApkItemState>,
     onStopIgnoring: (ApkInfo) -> Unit,
-    onDelete: (ApkInfo) -> Unit,
+    onDeleteFromTracking: (ApkInfo) -> Unit,
+    onDeleteFile: (ApkInfo) -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var deleteConfirmationItem by remember { mutableStateOf<ApkInfo?>(null) }
+
+    androidx.compose.ui.window.Dialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.ignored_files_title)) },
-        text = {
-            if (ignoredApks.isEmpty()) {
-                Text(stringResource(R.string.no_ignored_files))
-            } else {
-                LazyColumn(modifier = Modifier.fillMaxWidth()) {
-                    items(ignoredApks, key = { "${it.apkInfo.packageName}_${it.apkInfo.filePath}" }) { item ->
-                        Column(
+        properties = androidx.compose.ui.window.DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
+    ) {
+        Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.ignored_files_title)) },
+                navigationIcon = {
+                    IconButton(onClick = onDismiss) {
+                        Icon(
+                            imageVector = androidx.compose.material.icons.Icons.Default.ArrowBack,
+                            contentDescription = "Back"
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    titleContentColor = MaterialTheme.colorScheme.onPrimary,
+                    navigationIconContentColor = MaterialTheme.colorScheme.onPrimary
+                )
+            )
+        }
+    ) { paddingValues ->
+        if (ignoredApks.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = stringResource(R.string.no_ignored_files),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                )
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues),
+                contentPadding = PaddingValues(vertical = 8.dp)
+            ) {
+                items(ignoredApks, key = { "${it.apkInfo.packageName}_${it.apkInfo.filePath}" }) { item ->
+                    val apkIcon = remember(item.apkInfo.filePath) {
+                        loadApkIcon(context, item.apkInfo.filePath)
+                    }
+
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 3.dp),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+                    ) {
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 8.dp)
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = item.apkInfo.appName,
-                                style = MaterialTheme.typography.bodyLarge
-                            )
-                            Text(
-                                text = item.apkInfo.filePath,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
-                                maxLines = 2
-                            )
-                            Text(
-                                text = stringResource(R.string.file_missing),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.error
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.End
-                            ) {
-                                TextButton(onClick = { onStopIgnoring(item.apkInfo) }) {
-                                    Text(stringResource(R.string.stop_ignoring))
-                                }
-                                TextButton(onClick = { onDelete(item.apkInfo) }) {
-                                    Text(
-                                        stringResource(R.string.delete),
-                                        color = MaterialTheme.colorScheme.error
-                                    )
-                                }
+                            if (apkIcon != null) {
+                                androidx.compose.foundation.Image(
+                                    bitmap = apkIcon,
+                                    contentDescription = null,
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
                             }
-                            HorizontalDivider()
+
+                            Column(
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    text = item.apkInfo.appName,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = stringResource(R.string.file_missing),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
+
+                            IconButton(
+                                onClick = { onStopIgnoring(item.apkInfo) },
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Icon(
+                                    imageVector = androidx.compose.material.icons.Icons.Default.Undo,
+                                    contentDescription = stringResource(R.string.stop_ignoring),
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+
+                            IconButton(
+                                onClick = { deleteConfirmationItem = item.apkInfo },
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Delete,
+                                    contentDescription = "Delete file",
+                                    tint = MaterialTheme.colorScheme.error
+                                )
+                            }
                         }
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.close))
-            }
         }
-    )
+    }
+    }
+
+    // Confirmation dialog for file deletion
+    deleteConfirmationItem?.let { apkInfo ->
+        AlertDialog(
+            onDismissRequest = { deleteConfirmationItem = null },
+            title = { Text("Delete APK File?") },
+            text = {
+                Column {
+                    Text("Do you want to delete the APK file from disk or just remove it from the ignored list?")
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = apkInfo.appName,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = apkInfo.filePath,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onDeleteFile(apkInfo)
+                        deleteConfirmationItem = null
+                    }
+                ) {
+                    Text("Delete File", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { deleteConfirmationItem = null }) {
+                        Text("Cancel")
+                    }
+                    TextButton(
+                        onClick = {
+                            onDeleteFromTracking(apkInfo)
+                            deleteConfirmationItem = null
+                        }
+                    ) {
+                        Text("Remove from List")
+                    }
+                }
+            }
+        )
+    }
 }
 
 @Composable
@@ -470,3 +655,12 @@ private fun EmptyState(modifier: Modifier = Modifier) {
         )
     }
 }
+
+private fun loadApkIcon(context: android.content.Context, filePath: String) = runCatching {
+    val packageManager = context.packageManager
+    val packageInfo = packageManager.getPackageArchiveInfo(filePath, 0) ?: return@runCatching null
+    val applicationInfo = packageInfo.applicationInfo ?: return@runCatching null
+    applicationInfo.sourceDir = filePath
+    applicationInfo.publicSourceDir = filePath
+    applicationInfo.loadIcon(packageManager)?.toBitmap(width = 40, height = 40)?.asImageBitmap()
+}.getOrNull()

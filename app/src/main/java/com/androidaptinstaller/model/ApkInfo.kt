@@ -13,7 +13,8 @@ data class ApkInfo(
     val lastInstalledTimestamp: Long? = null,
     val lastInstalledVersionName: String? = null,
     val lastInstalledVersionCode: Long? = null,
-    val isIgnored: Boolean = false
+    val isIgnored: Boolean = false,
+    val isAutoUpdateEnabled: Boolean = false
 )
 
 enum class UpdateStatus {
